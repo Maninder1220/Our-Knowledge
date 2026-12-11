@@ -295,27 +295,86 @@ find . -maxdepth 2 -type d \
   -not -path './target*' | sort
 ```
 
+
 ### 3.3 Deployment modes: this lab versus Compose
 
 This lab did **not** start the full Compose-based multi-container cluster. It built and ran the all-in-one `rusternetes` executable directly on AlmaLinux. Redis was a separate Docker container. The embedded kubelet uses Docker's API to manage future workload containers.
 
+There are two different deployment approaches:
+
+- **All-in-one:** Multiple Rusternetes components run within one executable.
+- **Compose-based:** Individual Rusternetes components run as separate containers managed by Docker Compose.
+
+#### A. This lab: all-in-one deployment
+
 ```mermaid
 flowchart LR
-    subgraph Lab[This lab: all-in-one]
-      R[rusternetes process] -->|Redis protocol| RD[(Redis container)]
-      R -->|Docker API| DE[Docker Engine]
-    end
-    subgraph Compose[Alternative: Compose deployment]
-      ET[etcd or Rhino/storage]
-      AS[API server container]
-      SC[Scheduler container]
-      CT[Controller manager container]
-      KL[Kubelet container(s)]
-      KP[Kube-proxy container]
+    subgraph Lab["This lab: all-in-one"]
+      R["rusternetes process"] -->|"Redis protocol"| RD[("Redis container")]
+      R -->|"Docker API"| DE["Docker Engine"]
+      DE --> WC["Future workload containers"]
     end
 ```
 
-Do not mix the multi-container Compose bootstrap commands with this all-in-one lab unless intentionally changing the deployment architecture.
+In this architecture:
+
+- Rusternetes runs directly on AlmaLinux as one executable.
+- Its API server, scheduler, controller manager and embedded kubelet run within that executable.
+- Redis runs separately as a Docker container and stores cluster state.
+- Docker Engine runs on the host and manages future workload containers through its API.
+- `kubectl` communicates with the Rusternetes API server.
+
+#### B. Alternative: Compose-based deployment
+
+```mermaid
+flowchart TD
+    subgraph Compose["Alternative: Compose deployment"]
+      ET["etcd or Rhino/storage"]
+      AS["API server container"]
+      SC["Scheduler container"]
+      CT["Controller manager container"]
+      KL["Kubelet containers"]
+      KP["Kube-proxy container"]
+
+      AS <-->|"Storage operations"| ET
+      SC --> AS
+      CT --> AS
+      KL --> AS
+      KP --> AS
+    end
+```
+
+In this architecture, the Rusternetes components are deployed as separate containers. Docker Compose manages their lifecycle, configuration, networking and dependencies.
+
+Docker Compose is not Kubernetes itself. It is used to deploy the individual Rusternetes services.
+
+#### C. Why we selected the all-in-one approach
+
+We selected the all-in-one deployment because our initial objective was to establish a working single-node Rusternetes environment on AlmaLinux.
+
+The reasons were:
+
+1. **Simpler initial setup:** One executable is easier to build and launch.
+2. **Fewer process boundaries:** We avoid introducing unnecessary inter-container communication during initial troubleshooting.
+3. **Independent storage:** Redis remains separate, allowing us to verify storage connectivity independently.
+4. **Docker integration:** The embedded kubelet communicates directly with Docker Engine through its API.
+5. **Incremental validation:** We can verify Redis, the API server, node registration and Docker integration independently.
+
+This was a deliberate choice for our initial lab, not a claim that all-in-one is inherently better than Compose.
+
+| Characteristic | All-in-one | Compose |
+|---|---|---|
+| Rusternetes deployment | One executable | Multiple containers |
+| Initial complexity | Lower | Higher |
+| Component isolation | Limited | Greater |
+| Troubleshooting | Fewer process boundaries | More service boundaries |
+| Independent scaling | Limited | More flexibility |
+| Deployment management | Binary and service configuration | Compose configuration |
+
+**Important:** Do not mix the multi-container Compose bootstrap commands with this all-in-one lab unless intentionally changing the deployment architecture.
+
+For this lab, continue using the all-in-one executable, the separate Redis container and the host Docker Engine.
+
 
 ---
 
